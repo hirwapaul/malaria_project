@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rwanda AI Early Warning</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f5f7fb; color: #1f2937; }
+    .container { max-width: 1080px; margin: 24px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); padding: 16px; margin-bottom: 16px; }
+    h1 { margin: 0 0 16px; font-size: 28px; }
+    h2 { margin: 0 0 12px; font-size: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    label { font-size: 13px; color: #374151; }
+    input, select, button, textarea { padding: 9px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    pre { background: #0b1020; color: #e5e7eb; padding: 10px; border-radius: 8px; overflow: auto; }
+    .small { font-size: 12px; color: #6b7280; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Rwanda Malaria Early Warning System</h1>
+
+    <div class="card">
+      <h2>User Guide (Simple)</h2>
+      <div class="grid">
+        <div>
+          <strong>Who uses it</strong>
+          <ul>
+            <li>District health officers</li>
+            <li>CHW coordinators</li>
+            <li>National health team</li>
+          </ul>
+        </div>
+        <div>
+          <strong>What it solves</strong>
+          <ul>
+            <li>Late malaria outbreak response</li>
+            <li>Stock planning issues (RDT/ACT)</li>
+            <li>Slow field alert communication</li>
+          </ul>
+        </div>
+        <div>
+          <strong>How to use now</strong>
+          <ol>
+            <li>Select district and sector</li>
+            <li>Click <em>Run Prediction</em></li>
+            <li>Check risk level and recommendation</li>
+            <li>Use alerts/SMS sections for follow-up</li>
+          </ol>
+        </div>
+      </div>
+      <div class="small">
+        Risk levels: GREEN (monitor), YELLOW (prepare), ORANGE (pre-position), RED (immediate response).
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Connection</h2>
+      <div class="grid">
+        <div class="field"><label>API Base URL</label><input id="baseUrl" value="" /></div>
+        <div class="field"><label>District API Key</label><input id="districtKey" value="district-secret-key" /></div>
+        <div class="field"><label>National API Key</label><input id="nationalKey" value="national-secret-key" /></div>
+      </div>
+      <div class="small">Tip: if you opened this page directly from the API, base URL is auto-filled.</div>
+    </div>
+
+    <div class="card">
+      <h2>Prediction</h2>
+      <div class="grid">
+        <div class="field"><label>District</label><select id="district"></select></div>
+        <div class="field"><label>Sector</label><select id="sector"></select></div>
+        <div class="field"><label>Week Start</label><input id="weekStart" value="2026-04-14" /></div>
+        <div class="field"><label>Population</label><input id="population" type="number" value="45120" /></div>
+        <div class="field"><label>Alert Phone</label><input id="alertPhone" value="+250788000001" /></div>
+      </div>
+      <div class="grid" style="margin-top:10px;">
+        <div class="field"><label>Rainfall (mm)</label><input id="rainfall" type="number" value="220" /></div>
+        <div class="field"><label>Temperature (C)</label><input id="temp" type="number" value="25" /></div>
+        <div class="field"><label>Humidity (%)</label><input id="humidity" type="number" value="90" /></div>
+        <div class="field"><label>NDVI</label><input id="ndvi" type="number" step="0.01" value="0.61" /></div>
+        <div class="field"><label>Suspected Cases</label><input id="suspected" type="number" value="330" /></div>
+        <div class="field"><label>Confirmed Cases</label><input id="confirmed" type="number" value="245" /></div>
+        <div class="field"><label>Positivity Rate</label><input id="positivity" type="number" step="0.01" value="0.74" /></div>
+        <div class="field"><label>RDT Stock</label><input id="rdt" type="number" value="70" /></div>
+        <div class="field"><label>ACT Stock</label><input id="act" type="number" value="60" /></div>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button onclick="runPredict()">Run Prediction</button>
+        <button onclick="loadAlerts()">Load Recent Alerts</button>
+        <button onclick="loadSmsStatus()">Load SMS Status</button>
+      </div>
+      <pre id="predictionResult">Prediction result will appear here...</pre>
+    </div>
+
+    <div class="card">
+      <h2>Recent Alerts</h2>
+      <pre id="alertsResult">Alerts will appear here...</pre>
+    </div>
+
+    <div class="card">
+      <h2>SMS Status (National)</h2>
+      <pre id="smsResult">SMS status will appear here...</pre>
+    </div>
+
+    <div class="card">
+      <h2>Advanced Analytics (National)</h2>
+      <div class="row">
+        <button onclick="loadAnalytics()">Load Analytics Summary</button>
+      </div>
+      <pre id="analyticsResult">Analytics summary will appear here...</pre>
+    </div>
+  </div>
+
+  <script>
+    const byId = (id) => document.getElementById(id);
+
+    function detectBaseUrl() {
+      const defaultUrl = window.location.origin;
+      byId("baseUrl").value = defaultUrl;
+    }
+
+    async function loadLocations() {
+      const base = byId("baseUrl").value;
+      const res = await fetch(`${base}/locations`);
+      const data = await res.json();
+      const districtSelect = byId("district");
+      districtSelect.innerHTML = "";
+      Object.keys(data).forEach((district) => {
+        const opt = document.createElement("option");
+        opt.value = district;
+        opt.textContent = district;
+        districtSelect.appendChild(opt);
+      });
+      districtSelect.onchange = () => updateSectors(data);
+      updateSectors(data);
+    }
+
+    function updateSectors(data) {
+      const district = byId("district").value;
+      const sectors = data[district] || [];
+      const sectorSelect = byId("sector");
+      sectorSelect.innerHTML = "";
+      sectors.forEach((s) => {
+        const opt = document.createElement("option");
+        opt.value = s.sector;
+        opt.textContent = s.sector;
+        opt.dataset.population = s.population;
+        sectorSelect.appendChild(opt);
+      });
+      if (sectors.length > 0) {
+        byId("population").value = sectors[0].population;
+      }
+      sectorSelect.onchange = () => {
+        const selected = sectorSelect.options[sectorSelect.selectedIndex];
+        if (selected && selected.dataset.population) {
+          byId("population").value = selected.dataset.population;
+        }
+      };
+    }
+
+    async function runPredict() {
+      const base = byId("baseUrl").value;
+      const payload = {
+        district: byId("district").value,
+        sector: byId("sector").value,
+        week_start: byId("weekStart").value,
+        rainfall_mm: Number(byId("rainfall").value),
+        temperature_c: Number(byId("temp").value),
+        humidity_pct: Number(byId("humidity").value),
+        ndvi: Number(byId("ndvi").value),
+        suspected_cases: Number(byId("suspected").value),
+        confirmed_cases: Number(byId("confirmed").value),
+        positivity_rate: Number(byId("positivity").value),
+        rdt_stock: Number(byId("rdt").value),
+        act_stock: Number(byId("act").value),
+        population: Number(byId("population").value),
+        net_campaign_recent: 0,
+        spraying_recent: 0
+      };
+      const res = await fetch(`${base}/predict`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-API-Key": byId("districtKey").value,
+          "X-Alert-Phone": byId("alertPhone").value
+        },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      byId("predictionResult").textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function loadAlerts() {
+      const base = byId("baseUrl").value;
+      const res = await fetch(`${base}/alerts?limit=20`, {
+        headers: { "X-API-Key": byId("districtKey").value }
+      });
+      const data = await res.json();
+      byId("alertsResult").textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function loadSmsStatus() {
+      const base = byId("baseUrl").value;
+      const res = await fetch(`${base}/sms/status?limit=20`, {
+        headers: { "X-API-Key": byId("nationalKey").value }
+      });
+      const data = await res.json();
+      byId("smsResult").textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function loadAnalytics() {
+      const base = byId("baseUrl").value;
+      const res = await fetch(`${base}/analytics/summary?limit=500`, {
+        headers: { "X-API-Key": byId("nationalKey").value }
+      });
+      const data = await res.json();
+      byId("analyticsResult").textContent = JSON.stringify(data, null, 2);
+    }
+
+    detectBaseUrl();
+    loadLocations();
+  </script>
+</body>
+</html>
